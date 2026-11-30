@@ -70,6 +70,7 @@ data "aws_iam_policy_document" "lambda_exec_policy" {
     effect    = "Allow"
     resources = var.ssm_parameter_arns
   }
+
   statement {
     effect = "Allow"
     actions = [
@@ -79,8 +80,7 @@ data "aws_iam_policy_document" "lambda_exec_policy" {
     ]
     resources = ["*"]
   }
-  # checkov:skip=CKV_AWS_111: "Ensure IAM policies does not allow write access without constraints"; false positive
-  # checkov:skip=CKV_AWS_356: "Ensure no IAM policies documents allow "*" as a statement's resource for restrictable actions"; false positive
+
   statement {
     effect = "Allow"
     actions = [
@@ -91,8 +91,6 @@ data "aws_iam_policy_document" "lambda_exec_policy" {
       var.dynamodb_table_arn,
     ]
   }
-  # checkov:skip=CKV_AWS_111: "Ensure IAM policies does not allow write access without constraints"; false positive
-  # checkov:skip=CKV_AWS_356: "Ensure no IAM policies documents allow "*" as a statement's resource for restrictable actions"; false positive
 }
 
 resource "aws_iam_policy" "lambda_exec_policy" {
