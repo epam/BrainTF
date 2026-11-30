@@ -38,3 +38,8 @@ variable "kms_key_arn" {
   description = "The ARN of the KMS key used for bucket encryption"
   type        = string
 }
+
+variable "artifacts_path" {
+  description = "The S3 key prefix where corrected Terraform files are stored"
+  type        = string
+}
