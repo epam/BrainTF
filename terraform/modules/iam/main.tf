@@ -56,17 +56,11 @@ data "aws_iam_policy_document" "lambda_exec_policy" {
     resources = ["arn:aws:s3:::${var.artifacts_bucket}/artifacts/*"]
     effect    = "Allow"
   }
+
   statement {
     actions = [
-      "kms:Encrypt",
       "kms:Decrypt",
-      "kms:ReEncrypt*",
       "kms:GenerateDataKey*",
-      "kms:DescribeKey",
-      "kms:ListAliases",
-      "kms:ListKeys",
-      "kms:ScheduleKeyDeletion",
-      "kms:CancelKeyDeletion"
     ]
     resources = [var.kms_key_arn]
     effect    = "Allow"
