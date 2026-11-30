@@ -76,10 +76,6 @@ data "aws_iam_policy_document" "lambda_exec_policy" {
       "ec2:CreateNetworkInterface",
       "ec2:DescribeNetworkInterfaces",
       "ec2:DeleteNetworkInterface",
-      "ec2:DescribeSubnets",
-      "ec2:DescribeSecurityGroups",
-      "ec2:DescribeVpcs",
-      "ec2:GetSecurityGroupsForVpc"
     ]
     resources = ["*"]
   }
