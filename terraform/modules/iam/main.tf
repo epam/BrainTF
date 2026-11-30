@@ -71,14 +71,40 @@ data "aws_iam_policy_document" "lambda_exec_policy" {
     resources = var.ssm_parameter_arns
   }
 
+  # Required by Lambda to attach a function to a VPC; AWS requires Resource "*" for a custom execution role:
   statement {
     effect = "Allow"
     actions = [
       "ec2:CreateNetworkInterface",
       "ec2:DescribeNetworkInterfaces",
+      "ec2:DescribeSubnets",
       "ec2:DeleteNetworkInterface",
+      "ec2:AssignPrivateIpAddresses",
+      "ec2:UnassignPrivateIpAddresses",
     ]
     resources = ["*"]
+  }
+
+  # Blocks function code from making EC2 calls
+  statement {
+    effect = "Deny"
+    actions = [
+      "ec2:CreateNetworkInterface",
+      "ec2:DeleteNetworkInterface",
+      "ec2:DescribeNetworkInterfaces",
+      "ec2:DescribeSubnets",
+      "ec2:AssignPrivateIpAddresses",
+      "ec2:UnassignPrivateIpAddresses",
+    ]
+    resources = ["*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "lambda:SourceFunctionArn"
+      values = [
+        "arn:aws:lambda:${var.region}:${var.account_id}:function:AI_Handler_Comment_${var.vcs_repo_name}",
+        "arn:aws:lambda:${var.region}:${var.account_id}:function:AI_Handler_TF_Errors_${var.vcs_repo_name}",
+      ]
+    }
   }
 
   statement {

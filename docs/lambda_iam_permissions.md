@@ -58,9 +58,11 @@ The ARN ends with `:*` because log streams are sub-resources of the log group. L
 |---|---|---|---|
 | `ec2:CreateNetworkInterface` | `*` | Lambda creates ENIs in the private subnets (`private_subnet_ids`, `security_groups`) | Both Lambdas |
 | `ec2:DescribeNetworkInterfaces` | `*` | Lambda checks existing ENIs | Both Lambdas |
+| `ec2:DescribeSubnets` | `*` | Lambda checks the subnets when attaching a function to the VPC | Both Lambdas |
 | `ec2:DeleteNetworkInterface` | `*` | Lambda removes ENIs it no longer needs | Both Lambdas |
+| `ec2:AssignPrivateIpAddresses` | `*` | Lambda manages the private IPs of its ENIs | Both Lambdas |
+| `ec2:UnassignPrivateIpAddresses` | `*` | Lambda manages the private IPs of its ENIs | Both Lambdas |
 
-`Resource: "*"` is used for the three ENI actions, following the AWS managed Lambda VPC policies.
+`Resource: "*"` is used because the Lambda requires these actions on all resources for a custom execution role, as in the AWS managed policy `AWSLambdaVPCAccessExecutionRole`.
 The Lambda service creates and deletes the ENIs when a function is created or its VPC config changes (not on each invocation), under the `awslambda_<n>_<timestamp>` session of this role.
-`ec2:DescribeNetworkInterfaces` cannot be scoped to resources.
-`CreateNetworkInterface` and `DeleteNetworkInterface` could be limited to the private subnets, the security groups and `network-interface/*`, but a missing resource would show up only when a function is created or updated.
+These permissions are also available to the function code. The policy therefore has a `Deny` for the same EC2 actions when `lambda:SourceFunctionArn` is one of the two functions.
