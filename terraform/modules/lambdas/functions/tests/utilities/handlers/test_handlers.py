@@ -773,16 +773,18 @@ def test_handle_flush_command(patched_environment,
 
     comments = []
     name_list = []
-    monkeypatch.setattr("utilities.handlers.add_award_to_note", lambda event, award: None)
+    award_calls = []
+    monkeypatch.setattr("utilities.handlers.add_award_to_note", lambda event, award: award_calls.append(award))
     monkeypatch.setattr("utilities.handlers.delete_files_from_s3"
                         , lambda bucket_name, path_to_files, file_names: _mock_delete_files_from_s3(file_names, name_list))
     monkeypatch.setattr("utilities.handlers.post_comment", lambda event, body: comments.append(body))
+    monkeypatch.setattr("utilities.handlers.get_file_names_from_s3_directory", lambda artifacts_bucket, path_to_files_for_deletion: ["file"])
 
     handlers.handle_flush_command(webhook_event_command_bot_list_github, ["*"])
 
     assert '\n\n`file`' in comments[0]
-    assert "{'Key': 'forbidden_file'}" in comments[0]
     assert name_list == [None]
+    assert award_calls == [handlers.SUCCESS]
 
 def test_handle_flush_all_command(patched_environment,
                                         webhook_event_command_bot_list_github,
@@ -790,31 +792,57 @@ def test_handle_flush_all_command(patched_environment,
     from utilities import handlers
 
     comments = []
+    award_calls = []
     name_list = []
-    monkeypatch.setattr("utilities.handlers.add_award_to_note", lambda event, award: None)
+    monkeypatch.setattr("utilities.handlers.add_award_to_note", lambda event, award: award_calls.append(award))
     monkeypatch.setattr("utilities.handlers.delete_files_from_s3"
                         , lambda bucket_name, path_to_files, file_names: _mock_delete_files_from_s3(file_names, name_list))
     monkeypatch.setattr("utilities.handlers.post_comment", lambda event, body: comments.append(body))
+    monkeypatch.setattr("utilities.handlers.get_file_names_from_s3_directory", lambda artifacts_bucket, path_to_files_for_deletion: ["file"])
 
     handlers.handle_flush_command(webhook_event_command_bot_list_github, ["all"])
 
     assert '\n\n`file`' in comments[0]
-    assert "{'Key': 'forbidden_file'}" in comments[0]
     assert name_list == [None]
+    assert award_calls == [handlers.SUCCESS]
 
-def test_handle_flush_command_exception(patched_environment,
+def test_handle_flush_command_path_without_files(patched_environment,
                                         webhook_event_command_bot_list_github,
                                         monkeypatch,
                               caplog):
     from utilities import handlers
 
     comments = []
-    monkeypatch.setattr("utilities.handlers.add_award_to_note", lambda event, award: None)
-    monkeypatch.setattr("utilities.handlers.delete_files_from_s3", lambda *files_data: None)
+    award_calls = []
+    name_list = []
+    monkeypatch.setattr("utilities.handlers.add_award_to_note", lambda event, award: award_calls.append(award))
     monkeypatch.setattr("utilities.handlers.post_comment", lambda event, body: comments.append(body))
+    monkeypatch.setattr("utilities.handlers.get_file_names_from_s3_directory", lambda artifacts_bucket, path_to_files_for_deletion: [])
+    monkeypatch.setattr("utilities.handlers.delete_files_from_s3"
+                        , lambda bucket_name, path_to_files, file_names: _mock_delete_files_from_s3(file_names, name_list))
 
     handlers.handle_flush_command(webhook_event_command_bot_list_github, ["all"])
-    assert 'Something went wrong while deleting files.' in caplog.text
+    assert 'No corrected files found in artifact s3 bucket' in caplog.text
+    assert award_calls == [handlers.SUCCESS]
+
+def test_handle_bot_commands_absent_files(patched_environment,
+                                        webhook_event_command_bot_list_github,
+                                        monkeypatch,
+                              caplog):
+    from utilities import handlers
+
+    comments = []
+    award_calls = []
+    name_list = []
+    monkeypatch.setattr("utilities.handlers.add_award_to_note", lambda event, award: award_calls.append(award))
+    monkeypatch.setattr("utilities.handlers.post_comment", lambda event, body: comments.append(body))
+    monkeypatch.setattr("utilities.handlers.delete_files_from_s3"
+                        , lambda bucket_name, path_to_files, file_names: _mock_delete_files_from_s3(file_names, name_list))
+    monkeypatch.setattr("utilities.handlers.get_file_names_from_s3_directory", lambda artifacts_bucket, path_to_files_for_deletion: [])
+
+    handlers.handle_flush_command(webhook_event_command_bot_list_github, ["allfile"])
+    assert "Files requested for deletion are not available in s3 bucket" in caplog.text
+    assert award_calls == [handlers.FAILURE]
 
 def test_handle_bot_commands_dispatches_flush(patched_environment, webhook_event_command_bot_list_github, monkeypatch):
     from utilities import handlers

@@ -173,7 +173,8 @@ def test_delete_particular_files_from_s3(patched_environment, s3_setup, caplog):
 
 def test_delete_absent_files_from_s3(patched_environment, s3_setup, caplog):
     from utilities.aws import delete_files_from_s3, get_file_names_from_s3_directory
-    delete_files_from_s3(TEST_BUCKET, TEST_PREFIX, ["file.tf"])
+    delete_response = delete_files_from_s3(TEST_BUCKET, TEST_PREFIX, ["file.tf"])
     result = get_file_names_from_s3_directory(TEST_BUCKET, TEST_PREFIX)
     assert result == ["main.tf", "validate.tf"]
+    assert delete_response == {"Deleted": []}
     assert "No files found under prefix '' to delete." in caplog.text

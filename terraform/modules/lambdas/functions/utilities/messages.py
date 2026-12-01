@@ -27,7 +27,7 @@ Below is a guide to the supported commands:
 
 `bot flush *` or `bot flush all` - triggers **all** files fixed by AI bot deletion.
 
-`bot flush <path/to/file1> [<path/to/file2> ...]` - triggers a **specific file** or **files** fixed by AI bot deletion. Non-existent files will be ignored.
+`bot flush <path/to/file1> [<path/to/file2> ...]` - triggers a **specific file** or **files** fixed by AI bot deletion.
 
 `bot prompt <user prompt>` - sends custom prompt to AI.
 
@@ -212,12 +212,22 @@ FLUSH_FILES_MESSAGE: str = """
 </details>
 
 ---
+""".lstrip().removesuffix("\n")
 
-<details>
-<summary><b>Errors ({errors_len})</b></summary>
-
-{errors_str}
-</details>
+UNAVAILABLE_DELETION_FILES_MESSAGE = """
+:information_source: AI Bot message
 
 ---
+> :no_entry: Not available\\
+> The following files are not available for deletion: **{unavailable_files}**.\\
+> Comment `bot list` to see corrected files currently available for approval.
+""".lstrip().removesuffix("\n")
+
+NO_DELETION_FILES_MESSAGE ="""
+:information_source: AI Bot message
+
+---
+> :no_entry: Not available\\
+> There are no corrected files available for deletion.\\
+> Comment `bot list` to check available files.
 """.lstrip().removesuffix("\n")

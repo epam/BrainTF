@@ -21,8 +21,10 @@ from utilities.messages import (
     FLUSH_FILES_MESSAGE,
     LIST_FILES_MESSAGE,
     NO_APPROVAL_FILES_MESSAGE,
+    NO_DELETION_FILES_MESSAGE,
     SHOW_FILES_MESSAGE,
     UNAVAILABLE_APPROVAL_FILES_MESSAGE,
+    UNAVAILABLE_DELETION_FILES_MESSAGE,
 )
 from utilities.parsers import parse_hcl_blocks
 from utilities.vcs import (
@@ -473,7 +475,7 @@ def handle_flush_command(event: dict[str, Any], rest_comment: list[str]) -> None
 
     Args:
         event: Event payload used to delete artifacts.
-        rest_comment: File names. Non-existent files will be ignored.
+        rest_comment: File names.
     """
     logger.info('Processing flush command...')
 
@@ -485,29 +487,28 @@ def handle_flush_command(event: dict[str, Any], rest_comment: list[str]) -> None
     if len(rest_comment) == 1 and rest_comment[0] in ('*', 'all'):
         file_names = None
 
-    delete_response = delete_files_from_s3(config.artifacts_bucket, path_to_files_for_deletion, file_names)
+    files_in_path = get_file_names_from_s3_directory(config.artifacts_bucket, path_to_files_for_deletion)
+    if file_names:
+        absent_files = [file_name for file_name in file_names if not file_name in files_in_path]
+        if absent_files:
+            logger.warning(f"Files requested for deletion are not available in s3 bucket: {absent_files}")
+            add_award_to_note(event, FAILURE)
+            post_comment(event, UNAVAILABLE_DELETION_FILES_MESSAGE.format(unavailable_files=', '.join(absent_files)))
+            return
 
-    if not delete_response:
-        logger.exception('Something went wrong while deleting files.')
-        add_award_to_note(event, FAILURE)
+    if not files_in_path:
+        logger.warning('No corrected files found in artifact s3 bucket')
+        add_award_to_note(event, SUCCESS)
+        post_comment(event, NO_DELETION_FILES_MESSAGE)
         return
+
+
+    delete_response = delete_files_from_s3(config.artifacts_bucket, path_to_files_for_deletion, file_names)
 
     add_award_to_note(event, SUCCESS)
 
     deleted = delete_response.get("Deleted", [])
-    errors = delete_response.get("Errors", [])
 
-    if deleted:
-        deleted_files_str = '\n\n'.join(f'`{file_data["Key"]}`' for file_data in deleted)
-    else:
-        deleted_files_str = '`..`'
-
-    if errors:
-        errors_str = '\n\n'.join(str(file_data) for file_data in errors)
-    else:
-        errors_str = '`..`'
-
+    deleted_files_str = '\n\n'.join(f'`{file_data["Key"]}`' for file_data in deleted)
     post_comment(event, FLUSH_FILES_MESSAGE.format(deleted_file_len=len(deleted),
-                                                   deleted_files_str=deleted_files_str,
-                                                   errors_len=len(errors),
-                                                   errors_str=errors_str))
+                                                   deleted_files_str=deleted_files_str))
