@@ -25,7 +25,7 @@ Below is a guide to the supported commands:
 
 `bot diff <path/to/file1> [<path/to/file2> ...]` - shows colored diffs for a **specific file** or **files** corrected by AI.
 
-`bot flush *` or `bot flush all` - triggers **all** files fixed by AI bot deletion.
+`bot flush`, `bot flush *` or `bot flush all` - triggers **all** files fixed by AI bot deletion.
 
 `bot flush <path/to/file1> [<path/to/file2> ...]` - triggers a **specific file** or **files** fixed by AI bot deletion.
 
@@ -214,20 +214,28 @@ FLUSH_FILES_MESSAGE: str = """
 ---
 """.lstrip().removesuffix("\n")
 
-UNAVAILABLE_DELETION_FILES_MESSAGE = """
+UNAVAILABLE_DELETION_FILES_MESSAGE: str = """
 :information_source: AI Bot message
 
 ---
 > :no_entry: Not available\\
 > The following files are not available for deletion: **{unavailable_files}**.\\
-> Comment `bot list` to see corrected files currently available for approval.
+> Comment `bot list` to see corrected files currently available for deletion.
 """.lstrip().removesuffix("\n")
 
-NO_DELETION_FILES_MESSAGE ="""
+NO_DELETION_FILES_MESSAGE: str ="""
 :information_source: AI Bot message
 
 ---
 > :no_entry: Not available\\
 > There are no corrected files available for deletion.\\
 > Comment `bot list` to check available files.
+""".lstrip().removesuffix("\n")
+
+DELETION_FILES_FAILURE_MESSAGE: str ="""
+:information_source: AI Bot message
+
+---
+> :no_entry: FAILURE\\
+> An error occurred while trying to delete files from S3.
 """.lstrip().removesuffix("\n")
