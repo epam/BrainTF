@@ -14,7 +14,7 @@ env:
 jobs:
   collectInputs:
     name: Collect workflow inputs
-    runs-on: ubuntu-latest
+    runs-on: [epmc-aws, self-hosted, Linux, X64]
     outputs:
       directories: ${{ steps.dirs.outputs.directories }}
     steps:
@@ -28,7 +28,7 @@ jobs:
   preCommitMinVersions:
     name: Min TF pre-commit
     needs: collectInputs
-    runs-on: ubuntu-latest
+    runs-on: [epmc-aws, self-hosted, Linux, X64]
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +71,7 @@ jobs:
 
   preCommitMaxVersion:
     name: Max TF pre-commit
-    runs-on: ubuntu-latest
+    runs-on: [epmc-aws, self-hosted, Linux, X64]
     needs: collectInputs
 
     steps:
