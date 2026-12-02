@@ -24,7 +24,7 @@ data "aws_iam_policy_document" "lambda_exec_policy" {
     effect = "Allow"
     resources = [
       "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/lambda/AI_Handler_Comment_${var.vcs_repo_name}:*",
-      "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/lambda/AI_Handler_TF_Errors_${var.vcs_repo_name}:*"
+      "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/lambda/AI_Handler_TF_Errors_${var.vcs_repo_name}:*",
     ]
   }
 
