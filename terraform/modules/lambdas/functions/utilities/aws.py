@@ -364,7 +364,7 @@ def put_messages_to_db(
     client.transact_write_items(TransactItems=transact_items)
 
 
-def delete_files_from_s3(bucket_name: str, path_to_files: str, file_names: list[str] | None=None) -> None | dict:
+def delete_files_from_s3(bucket_name: str, path_to_files: str) -> None:
     """
     Deletes files from an Amazon S3 bucket under a specified prefix.
 
@@ -378,17 +378,12 @@ def delete_files_from_s3(bucket_name: str, path_to_files: str, file_names: list[
         bucket_name (str): The name of the S3 bucket from which files will be deleted.
         path_to_files (str): The prefix/path under which files will be deleted
             in the specified S3 bucket.
-        file_names (List[str]): A list of file names to delete from the specified directory.
-            If not specified or of zero length, delete all files. Non-existent files will be ignored.
 
     Raises:
         Exception: Any error that occurs during file deletion is logged, and the
             exception is re-raised to indicate a failure in the operation.
     """
-    file_names = file_names or []
-    name_check_not_needed = len(file_names) == 0
-
-    logger.info(f"Deleting file(s) from bucket '{bucket_name}' with prefix '{path_to_files}' for files ({','.join(file_names) or 'all'})...")
+    logger.info(f"Deleting files from bucket '{bucket_name}' with prefix '{path_to_files}'...")
     try:
         s3_client = _s3_client()
         # Fetch the list of objects with the specified prefix
@@ -400,17 +395,17 @@ def delete_files_from_s3(bucket_name: str, path_to_files: str, file_names: list[
         objects = response.get("Contents", [])
 
         # Extract object keys for deletion
-        files_data = [{"Key": obj["Key"]} for obj in objects if name_check_not_needed or obj["Key"].removeprefix(path_to_files) in file_names]
+        object_keys = [{"Key": obj["Key"]} for obj in objects]
 
-        if not files_data:
+        if not object_keys:
             logger.info(f"No files found under prefix '{path_to_files}' to delete.")
-            return {"Deleted": []}
+            return
 
         # Delete all objects in a single batch
         delete_response = s3_client.delete_objects(
             Bucket=bucket_name,
             Delete={
-                "Objects": files_data,
+                "Objects": object_keys,
             },
             ExpectedBucketOwner=config.aws_account_id
         )
@@ -418,13 +413,9 @@ def delete_files_from_s3(bucket_name: str, path_to_files: str, file_names: list[
         deleted = delete_response.get("Deleted", [])
         errors = delete_response.get("Errors", [])
 
-        logger.info(f"Deleted {len(deleted)} file(s) successfully.")
+        logger.info(f"Deleted {len(deleted)} files successfully.")
         if errors:
-            logger.error(f"Failed to delete {len(errors)} file(s). Errors: {errors}")
-
-        return delete_response
+            logger.error(f"Failed to delete {len(errors)} files. Errors: {errors}")
 
     except ClientError as e:
-        message = str(e)
         logger.exception(f"An error occurred while trying to delete files from S3. Error: {e}")
-        raise CommonException(message)

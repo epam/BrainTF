@@ -12,20 +12,16 @@ from utilities.aws import (
     get_particular_files_from_s3_directory,
     upload_files_to_s3,
 )
-from utilities.exceptions import CommonException, InvalidEventMetadata
+from utilities.exceptions import InvalidEventMetadata
 from utilities.logger import logger
 from utilities.messages import (
     AI_RESPONSE_MESSAGE,
-    DELETION_FILES_FAILURE_MESSAGE,
     DIFF_FILES_MESSAGE,
     FILES_NOT_IN_REPO_MESSAGE,
-    FLUSH_FILES_MESSAGE,
     LIST_FILES_MESSAGE,
     NO_APPROVAL_FILES_MESSAGE,
-    NO_DELETION_FILES_MESSAGE,
     SHOW_FILES_MESSAGE,
     UNAVAILABLE_APPROVAL_FILES_MESSAGE,
-    UNAVAILABLE_DELETION_FILES_MESSAGE,
 )
 from utilities.parsers import parse_hcl_blocks
 from utilities.vcs import (
@@ -305,10 +301,6 @@ def handle_bot_commands(event: dict[str, Any], rest_comment: list[str]) -> None:
         elif command == 'diff':
             logger.info('Diff context found in the comment.')
             handle_diff_command(event, rest_comment)
-
-        elif command == 'flush':
-            logger.info('Flush context found in the comment.')
-            handle_flush_command(event, rest_comment)
         else:
             logger.info(f'Unknown bot command: {command}')
             add_award_to_note(event, FAILURE)
@@ -470,54 +462,3 @@ def handle_approve_command(event: dict[str, Any], rest_comment: list[str]) -> No
             commit_files_to_branch(event, files_names_with_content, commit_message)
             delete_files_from_s3(config.artifacts_bucket, path_to_files_for_approval)
             add_award_to_note(event, SUCCESS)
-
-def handle_flush_command(event: dict[str, Any], rest_comment: list[str]) -> None:
-    """Handle the ``flush`` bot command.
-
-    Args:
-        event: Event payload used to delete artifacts.
-        rest_comment: File names.
-    """
-    logger.info('Processing flush command...')
-
-    merge_or_pull_req_id = event.get('metadata', {}).get('merge_or_pull_req_id')
-    path_to_files_for_deletion = f"{config.path_to_artifacts}/{merge_or_pull_req_id}/"
-
-    file_names = rest_comment
-
-    if len(rest_comment) == 1 and rest_comment[0] in ('*', 'all') or not rest_comment:
-        file_names = None
-
-    files_in_path = get_file_names_from_s3_directory(config.artifacts_bucket, path_to_files_for_deletion)
-    if file_names:
-        absent_files = [file_name for file_name in file_names if not file_name in files_in_path]
-        if absent_files:
-            logger.warning(f"Files requested for deletion are not available in s3 bucket: {absent_files}")
-            add_award_to_note(event, FAILURE)
-            post_comment(event, UNAVAILABLE_DELETION_FILES_MESSAGE.format(unavailable_files=', '.join(absent_files)))
-            return
-
-    if not files_in_path:
-        logger.warning('No corrected files found in artifact s3 bucket')
-        add_award_to_note(event, SUCCESS)
-        post_comment(event, NO_DELETION_FILES_MESSAGE)
-        return
-
-
-    try:
-        delete_response = delete_files_from_s3(config.artifacts_bucket, path_to_files_for_deletion, file_names)
-
-    except CommonException as e:
-        logger.exception(f"An error occurred while trying to delete files from S3. Error: {e}")
-        add_award_to_note(event, FAILURE)
-        post_comment(event, DELETION_FILES_FAILURE_MESSAGE)
-        return
-
-
-    add_award_to_note(event, SUCCESS)
-
-    deleted = delete_response.get("Deleted", [])
-
-    deleted_files_str = '\n\n'.join(f'`{file_data["Key"].removeprefix(path_to_files_for_deletion)}`' for file_data in deleted)
-    post_comment(event, FLUSH_FILES_MESSAGE.format(deleted_file_len=len(deleted),
-                                                   deleted_files_str=deleted_files_str))
