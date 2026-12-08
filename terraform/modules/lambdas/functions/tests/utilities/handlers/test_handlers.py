@@ -844,6 +844,26 @@ def test_handle_bot_commands_absent_files(patched_environment,
     assert "Files requested for deletion are not available in s3 bucket" in caplog.text
     assert award_calls == [handlers.FAILURE]
 
+def test_handle_bot_commands_exception(patched_environment, webhook_event_command_bot_list_github,
+                                       monkeypatch, caplog):
+    from utilities import handlers
+    from utilities.exceptions import CommonException
+
+    def throw_common_exception(*data):
+        raise CommonException("")
+
+    award_calls = []
+    comments = []
+    monkeypatch.setattr("utilities.handlers.add_award_to_note", lambda event, award: award_calls.append(award))
+    monkeypatch.setattr("utilities.handlers.delete_files_from_s3"
+                        , throw_common_exception)
+    monkeypatch.setattr("utilities.handlers.get_file_names_from_s3_directory", lambda artifacts_bucket, path_to_files_for_deletion: ["file"])
+    monkeypatch.setattr("utilities.handlers.post_comment", lambda event, body: comments.append(body))
+
+    handlers.handle_flush_command(webhook_event_command_bot_list_github, ["*"])
+    assert award_calls == [handlers.FAILURE]
+    assert "An error occurred while trying to delete files from S3." in caplog.text
+
 def test_handle_bot_commands_dispatches_flush(patched_environment, webhook_event_command_bot_list_github, monkeypatch):
     from utilities import handlers
     flush_calls = []

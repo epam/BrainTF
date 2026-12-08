@@ -25,7 +25,7 @@ Below is a guide to the supported commands:
 
 `bot diff <path/to/file1> [<path/to/file2> ...]` - shows colored diffs for a **specific file** or **files** corrected by AI.
 
-`bot flush`, `bot flush *` or `bot flush all` - triggers **all** files fixed by AI bot deletion.
+`bot flush *` or `bot flush all` - triggers **all** files fixed by AI bot deletion.
 
 `bot flush <path/to/file1> [<path/to/file2> ...]` - triggers a **specific file** or **files** fixed by AI bot deletion.
 
@@ -206,9 +206,14 @@ FLUSH_FILES_MESSAGE: str = """
 ---
 
 <details>
-<summary><b>List of files deleted by AI bot ({deleted_file_len})</b></summary>
+<summary><b>List of files deleted by AI bot</b></summary>
+
+---
 
 {deleted_files_str}
+
+---
+
 </details>
 
 ---
@@ -230,12 +235,4 @@ NO_DELETION_FILES_MESSAGE: str ="""
 > :no_entry: Not available\\
 > There are no corrected files available for deletion.\\
 > Comment `bot list` to check available files.
-""".lstrip().removesuffix("\n")
-
-DELETION_FILES_FAILURE_MESSAGE: str ="""
-:information_source: AI Bot message
-
----
-> :no_entry: FAILURE\\
-> An error occurred while trying to delete files from S3.
 """.lstrip().removesuffix("\n")

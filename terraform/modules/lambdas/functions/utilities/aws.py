@@ -400,9 +400,9 @@ def delete_files_from_s3(bucket_name: str, path_to_files: str, file_names: list[
         objects = response.get("Contents", [])
 
         # Extract object keys for deletion
-        files_data = [{"Key": obj["Key"]} for obj in objects if name_check_not_needed or obj["Key"].removeprefix(path_to_files) in file_names]
+        objects = [{"Key": obj["Key"]} for obj in objects if name_check_not_needed or obj["Key"].removeprefix(path_to_files) in file_names]
 
-        if not files_data:
+        if not objects:
             logger.info(f"No files found under prefix '{path_to_files}' to delete.")
             return {"Deleted": []}
 
@@ -410,7 +410,7 @@ def delete_files_from_s3(bucket_name: str, path_to_files: str, file_names: list[
         delete_response = s3_client.delete_objects(
             Bucket=bucket_name,
             Delete={
-                "Objects": files_data,
+                "Objects": objects,
             },
             ExpectedBucketOwner=config.aws_account_id
         )

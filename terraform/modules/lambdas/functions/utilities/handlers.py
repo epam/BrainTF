@@ -16,7 +16,6 @@ from utilities.exceptions import CommonException, InvalidEventMetadata
 from utilities.logger import logger
 from utilities.messages import (
     AI_RESPONSE_MESSAGE,
-    DELETION_FILES_FAILURE_MESSAGE,
     DIFF_FILES_MESSAGE,
     FILES_NOT_IN_REPO_MESSAGE,
     FLUSH_FILES_MESSAGE,
@@ -485,7 +484,7 @@ def handle_flush_command(event: dict[str, Any], rest_comment: list[str]) -> None
 
     file_names = rest_comment
 
-    if len(rest_comment) == 1 and rest_comment[0] in ('*', 'all') or not rest_comment:
+    if rest_comment and rest_comment[0] in ('*', 'all'):
         file_names = None
 
     files_in_path = get_file_names_from_s3_directory(config.artifacts_bucket, path_to_files_for_deletion)
@@ -510,7 +509,6 @@ def handle_flush_command(event: dict[str, Any], rest_comment: list[str]) -> None
     except CommonException as e:
         logger.exception(f"An error occurred while trying to delete files from S3. Error: {e}")
         add_award_to_note(event, FAILURE)
-        post_comment(event, DELETION_FILES_FAILURE_MESSAGE)
         return
 
 
@@ -519,5 +517,4 @@ def handle_flush_command(event: dict[str, Any], rest_comment: list[str]) -> None
     deleted = delete_response.get("Deleted", [])
 
     deleted_files_str = '\n\n'.join(f'`{file_data["Key"].removeprefix(path_to_files_for_deletion)}`' for file_data in deleted)
-    post_comment(event, FLUSH_FILES_MESSAGE.format(deleted_file_len=len(deleted),
-                                                   deleted_files_str=deleted_files_str))
+    post_comment(event, FLUSH_FILES_MESSAGE.format(deleted_files_str=deleted_files_str))
