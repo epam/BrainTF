@@ -1,7 +1,7 @@
 name: 'Validate PR title'
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
@@ -16,9 +16,11 @@ jobs:
     name: Validate PR title
     runs-on: ubuntu-latest
     steps:
-      # Please look up the latest version from
+      # Pinned to a full commit SHA so a moved tag can't swap in malicious code.
+      # Look up the latest release at
       # https://github.com/amannn/action-semantic-pull-request/releases
-      - uses: amannn/action-semantic-pull-request@v6.1.1
+      # and update both the SHA and the version comment together.
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
