@@ -86,13 +86,13 @@ variable "artifacts_retention_days" {
 }
 
 variable "log_level" {
-  description = "The logging level for AWS Lambda functions. Possible values: DEBUG, INFO, WARN, ERROR."
+  description = "The logging level for AWS Lambda functions. Possible values: DEBUG, INFO, WARNING, ERROR, CRITICAL."
   type        = string
   default     = "INFO"
 
   validation {
-    condition     = contains(["DEBUG", "INFO", "WARN", "ERROR"], var.log_level)
-    error_message = "Log level must be one of DEBUG, INFO, WARN, or ERROR."
+    condition     = contains(["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], var.log_level)
+    error_message = "Log level must be one of DEBUG, INFO, WARNING, ERROR, or CRITICAL."
   }
 }
 
