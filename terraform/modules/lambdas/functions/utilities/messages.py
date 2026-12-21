@@ -25,6 +25,10 @@ Below is a guide to the supported commands:
 
 `bot diff <path/to/file1> [<path/to/file2> ...]` - shows colored diffs for a **specific file** or **files** corrected by AI.
 
+`bot flush *` or `bot flush all` - deletes **all** files fixed by AI bot.
+
+`bot flush <path/to/file1> [<path/to/file2> ...]` - deletes a **specific file** or **files** fixed by AI bot.
+
 `bot prompt <user prompt>` - sends custom prompt to AI.
 
 `help` - shows this help information in the {spec_provider}.
@@ -194,4 +198,38 @@ You are a highly skilled assistant specializing in Infrastructure as Code (IaC),
 Your primary goal is to provide system engineers with reliable, actionable solutions for IaC, cloud automation, and DevOps tasks, ensuring their configurations are error-free and optimized for AWS environments.
 
 Before finishing your response, verify it contains exactly one "Corrected file" block, in the exact format above, for every file that needed a fix.
+""".lstrip().removesuffix("\n")
+
+FLUSH_FILES_MESSAGE: str = """
+:information_source: AI Bot message
+
+---
+
+<details>
+<summary>List of files deleted by AI bot</summary>
+<br>
+
+{deleted_files_str}
+
+</details>
+
+---
+""".lstrip().removesuffix("\n")
+
+UNAVAILABLE_DELETION_FILES_MESSAGE: str = """
+:information_source: AI Bot message
+
+---
+> :no_entry: Not available\\
+> The following files are not available for deletion: **{unavailable_files}**.\\
+> Comment `bot list` to see corrected files currently available for deletion.
+""".lstrip().removesuffix("\n")
+
+NO_DELETION_FILES_MESSAGE: str ="""
+:information_source: AI Bot message
+
+---
+> :no_entry: Not available\\
+> There are no corrected files available for deletion.\\
+> Comment `bot list` to check available files.
 """.lstrip().removesuffix("\n")
