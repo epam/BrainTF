@@ -41,8 +41,10 @@ No modules.
 | <a name="input_client_id_list"></a> [client\_id\_list](#input\_client\_id\_list) | List of client IDs for the OIDC provider | `list(string)` | n/a | yes |
 | <a name="input_kms_key_arn"></a> [kms\_key\_arn](#input\_kms\_key\_arn) | The ARN of the KMS key for encryption | `string` | n/a | yes |
 | <a name="input_managed_state_bucket"></a> [managed\_state\_bucket](#input\_managed\_state\_bucket) | The name of the S3 bucket used for the managed workload Terraform state | `string` | n/a | yes |
+| <a name="input_managed_state_key"></a> [managed\_state\_key](#input\_managed\_state\_key) | The S3 key of the managed workload Terraform state, with a directory prefix (for example pipeline/terraform.tfstate). The role gets object access to that directory only | `string` | n/a | yes |
 | <a name="input_oidc_policy_name"></a> [oidc\_policy\_name](#input\_oidc\_policy\_name) | The name of the IAM policy to create | `string` | n/a | yes |
 | <a name="input_oidc_provider"></a> [oidc\_provider](#input\_oidc\_provider) | The oidc provider | `string` | n/a | yes |
+| <a name="input_oidc_provider_arn"></a> [oidc\_provider\_arn](#input\_oidc\_provider\_arn) | ARN of an existing IAM OIDC provider for the issuer in oidc\_provider. If empty, the module creates the provider | `string` | `""` | no |
 | <a name="input_oidc_role_name"></a> [oidc\_role\_name](#input\_oidc\_role\_name) | The name of the IAM role to create | `string` | n/a | yes |
 | <a name="input_sub_values"></a> [sub\_values](#input\_sub\_values) | The subject values for the OIDC provider | `list(string)` | n/a | yes |
 | <a name="input_sub_variable"></a> [sub\_variable](#input\_sub\_variable) | The subject variable for the OIDC provider | `string` | n/a | yes |
@@ -52,5 +54,7 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_managed_state_prefix"></a> [managed\_state\_prefix](#output\_managed\_state\_prefix) | Directory of the state bucket in which the pipeline role can read and write objects |
+| <a name="output_oidc_provider_arn"></a> [oidc\_provider\_arn](#output\_oidc\_provider\_arn) | ARN of the IAM OIDC provider trusted by the role: the provider created by the module, or the one passed in |
 | <a name="output_oidc_role_arn"></a> [oidc\_role\_arn](#output\_oidc\_role\_arn) | The oidc role arn |
 <!-- END_TF_DOCS -->

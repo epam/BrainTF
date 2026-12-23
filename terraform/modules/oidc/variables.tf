@@ -18,6 +18,12 @@ variable "oidc_provider" {
   type        = string
 }
 
+variable "oidc_provider_arn" {
+  description = "ARN of an existing IAM OIDC provider for the issuer in oidc_provider. If empty, the module creates the provider"
+  type        = string
+  default     = ""
+}
+
 variable "artifacts_bucket" {
   description = "The name of the S3 bucket for artifacts"
   type        = string
@@ -26,6 +32,16 @@ variable "artifacts_bucket" {
 variable "managed_state_bucket" {
   description = "The name of the S3 bucket used for the managed workload Terraform state"
   type        = string
+}
+
+variable "managed_state_key" {
+  description = "The S3 key of the managed workload Terraform state, with a directory prefix (for example pipeline/terraform.tfstate). The role gets object access to that directory only"
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^/].*/[^/]+$", var.managed_state_key))
+    error_message = "managed_state_key must include a directory prefix (for example pipeline/terraform.tfstate) and must not start or end with a slash."
+  }
 }
 
 variable "kms_key_arn" {

@@ -63,5 +63,8 @@
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_comment_lambda_function_name"></a> [comment\_lambda\_function\_name](#output\_comment\_lambda\_function\_name) | Name of the Lambda function that processes PR/MR comments |
 | <a name="output_function_url"></a> [function\_url](#output\_function\_url) | Lambda function to be triggered if PR Comment is updated |
+| <a name="output_layer_name"></a> [layer\_name](#output\_layer\_name) | Name of the Lambda layer |
+| <a name="output_tf_errors_lambda_function_name"></a> [tf\_errors\_lambda\_function\_name](#output\_tf\_errors\_lambda\_function\_name) | Name of the Lambda function that handles Terraform errors |
 <!-- END_TF_DOCS -->

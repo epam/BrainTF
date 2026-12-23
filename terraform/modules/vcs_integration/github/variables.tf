@@ -25,6 +25,12 @@ variable "ai_handler_create" {
   default     = false
 }
 
+variable "webhook_create" {
+  description = "Whether to create the webhook that sends comments to the comment Lambda. Has no effect when ai_handler_create is false."
+  type        = bool
+  default     = true
+}
+
 variable "webhook_secret" {
   description = "The webhook secret"
   type        = string

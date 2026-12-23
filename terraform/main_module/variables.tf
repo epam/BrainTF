@@ -221,3 +221,78 @@ variable "run_terraform_apply" {
   type        = bool
   default     = false
 }
+
+# ======================= Several instances in one repository (optional) =======================
+
+variable "instance_id" {
+  description = "Identifier of an additional BrainTF instance that shares the repository and the AWS account with other instances. Leave empty (default) for the primary instance, which is a regular single installation. When set, the ID becomes part of every resource name and of every pipeline variable name, and instance_scope and oidc_provider_arn are required. GitHub only. See docs/multiple_instances.md."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition     = var.instance_id == "" || can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", var.instance_id))
+    error_message = "instance_id may contain lowercase letters, digits and hyphens only, and must start and end with a letter or digit."
+  }
+
+  validation {
+    condition     = var.instance_id == "" || var.vcs_provider == "github"
+    error_message = "instance_id is supported with vcs_provider = \"github\" only. Leave it empty for GitLab."
+  }
+
+  validation {
+    condition     = var.instance_id == "" || var.instance_scope != ""
+    error_message = "instance_scope is required when instance_id is set."
+  }
+
+  validation {
+    condition     = var.instance_id != "" || var.instance_scope == ""
+    error_message = "instance_scope must be empty for the primary instance (instance_id = \"\")."
+  }
+
+  validation {
+    condition     = var.instance_id == "" || var.oidc_provider_arn != ""
+    error_message = "oidc_provider_arn is required when instance_id is set: an additional instance reuses the IAM OIDC provider of the primary instance."
+  }
+}
+
+variable "instance_scope" {
+  description = "The pull requests an additional instance serves: \"base:<branch>\" for pull requests into the branch, or \"head:<branch>\" for pull requests from the branch. Required when instance_id is set and must be empty otherwise. The branch must not be main, which always belongs to the primary instance. See docs/multiple_instances.md."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition     = var.instance_scope == "" || can(regex("^(base|head):[A-Za-z0-9][A-Za-z0-9._/-]*$", var.instance_scope))
+    error_message = "instance_scope must be \"base:<branch>\" or \"head:<branch>\". The branch name may contain letters, digits, '.', '_', '/' and '-', and must start with a letter or digit."
+  }
+
+  validation {
+    condition     = !contains(["base:main", "head:main"], var.instance_scope)
+    error_message = "instance_scope must not name the main branch: main always belongs to the primary instance."
+  }
+}
+
+variable "oidc_provider_arn" {
+  description = "ARN of an existing IAM OIDC identity provider for the issuer set in oidc_provider. Leave empty (default) to create the provider. An AWS account can hold only one provider per issuer: set this input for every additional instance (the value is the oidc_provider_arn output of the primary instance) and when the account already had the provider before BrainTF was installed. Do not set it for an instance that created the provider itself: Terraform would then delete the provider."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition     = var.oidc_provider_arn == "" || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:oidc-provider/.+$", var.oidc_provider_arn))
+    error_message = "oidc_provider_arn must be the ARN of an IAM OIDC provider, for example arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com."
+  }
+
+  validation {
+    condition     = var.oidc_provider_arn == "" || endswith(var.oidc_provider_arn, ":oidc-provider/${var.oidc_provider}")
+    error_message = "oidc_provider_arn must name the provider of the issuer set in oidc_provider (the ARN must end with \":oidc-provider/<oidc_provider>\")."
+  }
+}
+
+variable "vcs_webhook_create" {
+  description = "Whether to create the repository webhook that sends pull request (merge request) comments to the comment Lambda. Set it to false when the comments reach the Lambda in another way, for example when several instances share one repository and only one webhook may answer. Has no effect when ai_handler_create is false."
+  type        = bool
+  default     = true
+  nullable    = false
+}

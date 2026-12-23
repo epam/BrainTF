@@ -22,7 +22,7 @@ resource "github_actions_variable" "variables" {
 }
 
 resource "github_repository_webhook" "webhook" {
-  count      = var.ai_handler_create ? 1 : 0
+  count      = var.ai_handler_create && var.webhook_create ? 1 : 0
   repository = local.repository_name
 
   configuration {

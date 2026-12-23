@@ -1,9 +1,10 @@
 name: CI Pipeline
 
 on:
-  pull_request: # Trigger pipeline on pull requests
-    branches:
-      - main
+  # Pull requests into any branch start the workflow. The first job decides whether a BrainTF
+  # instance serves the pull request: into main always, into another branch only when an
+  # additional instance is installed for it (docs/multiple_instances.md). Otherwise no job runs.
+  pull_request:
   push:
     branches:
       - main
@@ -27,25 +28,41 @@ env:
   TFSEC_VERSION:     "v1.28.14"    # TFSec version to install
   TRIVY_VERSION:     "0.70.0"      # Trivy version to install
 
-  # Automatically defined variables (Don't change anything, all variables are managed by Terraform only!!)
-  AWS_S3_BUCKET:     "${{ vars.ARTIFACTS_BUCKET }}"  # AWS S3 bucket to upload logs
-  VCS_API_ENDPOINT:  "${{ github.api_url }}"         # VCS API base URL (consumed by the script)
-  OIDC_ROLE_ARN:     "${{ vars.OIDC_ROLE_ARN }}"     # The OIDC AWS Role ARN
-  JOB_TOKEN:         "${{ secrets.JOB_TOKEN }}"      # The VCS token for API calls
-  VCS_PROVIDER:      "${{ vars.VCS_PROVIDER }}"      # The VCS provider
-  AI_HANDLER_CREATE: "${{ vars.AI_HANDLER_CREATE }}" # Enable or disable AI Handler
-  GITHUB_RUN_URL:    "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"  # The run URL for  GitHub repository
-
 jobs:
   validate-work-dirs:
     name: Validate WORK_DIRS
     runs-on: ubuntu-latest
+    # A pull request into a branch other than main can only be served by an additional BrainTF
+    # instance. Without scope markers (variables BRAINTF_SCOPE__*) there is none: no job runs.
+    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' || contains(toJSON(vars), 'BRAINTF_SCOPE__') }}
+    outputs:
+      # Which instance serves this run: "primary", "additional" or "out-of-scope" (none).
+      instance: ${{ steps.resolve-instance.outputs.instance }}
+      # Suffix of the variable and secret names of that instance:
+      # empty for a regular installation, "__<KEY>" for an additional instance.
+      variable-suffix: ${{ steps.resolve-instance.outputs.variable_suffix }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
 
+      # Branch names reach the script as environment variables and are never part of the
+      # script text. The repository variables are passed only when scope markers exist.
+      - name: Resolve BrainTF instance
+        id: resolve-instance
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REPOSITORY_VARIABLES: ${{ contains(toJSON(vars), 'BRAINTF_SCOPE__') && toJSON(vars) || '{}' }}
+        run: bash "$GITHUB_WORKSPACE/scripts/resolve_instance.sh"
+
       - name: Validate WORK_DIRS directories
+        if: ${{ steps.resolve-instance.outputs.instance != 'out-of-scope' }}
         shell: bash
         run: |
           echo -e "\033[34mValidating WORK_DIRS directories...\033[0m"
@@ -88,6 +105,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - validate-work-dirs
+    if: ${{ needs.validate-work-dirs.outputs.instance != 'out-of-scope' }}
     outputs:
       source-sha: ${{ steps.get-sha.outputs.source_sha }} # Output variable for the next job
       # Re-exported so jobs calling run-scanner.yml can read them: a job's `with:`
@@ -98,7 +116,27 @@ jobs:
       terraform-version: ${{ steps.export-config.outputs.terraform_version }}
       tflint-version: ${{ steps.export-config.outputs.tflint_version }}
       trivy-version: ${{ steps.export-config.outputs.trivy_version }}
+      # Passed on so that the jobs below read the variables of the instance that serves this run.
+      variable-suffix: ${{ needs.validate-work-dirs.outputs.variable-suffix }}
     steps:
+      # GitHub does not pass on a job output that contains the value of a secret. A result of the
+      # first job that did not arrive completely must stop the run: it must never be read as
+      # "primary instance" or as "no instance".
+      - name: Check the selected BrainTF instance
+        shell: bash
+        env:
+          SELECTED_INSTANCE: ${{ needs.validate-work-dirs.outputs.instance }}
+          VARIABLE_SUFFIX: ${{ needs.validate-work-dirs.outputs.variable-suffix }}
+        run: |
+          if [[ "$SELECTED_INSTANCE" == "primary" && -z "$VARIABLE_SUFFIX" ]]; then
+            echo "This run uses the variables of the primary BrainTF instance."
+          elif [[ "$SELECTED_INSTANCE" == "additional" && -n "$VARIABLE_SUFFIX" ]]; then
+            echo "This run uses the variables with the suffix ${VARIABLE_SUFFIX}."
+          else
+            echo "::error::The result of the job 'Validate WORK_DIRS' did not arrive completely (instance: '${SELECTED_INSTANCE}', variable suffix: '${VARIABLE_SUFFIX}'). GitHub does not pass on a job output that contains the value of a secret: check that no secret of the repository or organisation has a value that is part of these texts."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v6
 
@@ -187,6 +225,7 @@ jobs:
     # instead of waiting for it.
     needs:
       - validate-work-dirs
+    if: ${{ needs.validate-work-dirs.outputs.instance != 'out-of-scope' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -208,7 +247,7 @@ jobs:
     needs:
       - setup
       - terraform-fmt
-    if: ${{ contains(vars.RUN_TFLINT_ANALYSIS, 'true') }}
+    if: ${{ contains(vars[format('RUN_TFLINT_ANALYSIS{0}', needs.setup.outputs.variable-suffix)], 'true') }}
     uses: ./.github/workflows/run-scanner.yml
     with:
       tool-name: TFLint
@@ -216,10 +255,11 @@ jobs:
       scanner-command: 'tflint --chdir="$dir"'
       pre-command: 'tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"'
       source-sha: ${{ needs.setup.outputs.source-sha }}
+      variable-suffix: ${{ needs.setup.outputs.variable-suffix }}
       cache-key: ${{ needs.setup.outputs.cache-key }}
       tflint-version: ${{ needs.setup.outputs.tflint-version }}
     secrets:
-      job-token: ${{ secrets.JOB_TOKEN }}
+      job-token: ${{ secrets[format('JOB_TOKEN{0}', needs.setup.outputs.variable-suffix)] }}
 
   terraform-validate:
     name: Terraform Validate
@@ -227,18 +267,19 @@ jobs:
       - setup
       - terraform-fmt
       - tflint-analysis
-    if: ${{ !cancelled() && contains(vars.RUN_TERRAFORM_VALIDATE, 'true') && needs.tflint-analysis.result != 'failure' }}
+    if: ${{ !cancelled() && needs.setup.result == 'success' && contains(vars[format('RUN_TERRAFORM_VALIDATE{0}', needs.setup.outputs.variable-suffix)], 'true') && needs.tflint-analysis.result != 'failure' }}
     uses: ./.github/workflows/run-terraform.yml
     with:
       terraform-command: validate
       work-dirs: ${{ needs.setup.outputs.work-dirs }}
       source-sha: ${{ needs.setup.outputs.source-sha }}
+      variable-suffix: ${{ needs.setup.outputs.variable-suffix }}
       terraform-version: ${{ needs.setup.outputs.terraform-version }}
       use-backend: false
       first-dir-only: false
       post-comment: true
     secrets:
-      job-token: ${{ secrets.JOB_TOKEN }}
+      job-token: ${{ secrets[format('JOB_TOKEN{0}', needs.setup.outputs.variable-suffix)] }}
   checkov-analysis:
     name: Checkov Analysis
     needs:
@@ -246,16 +287,17 @@ jobs:
       - terraform-fmt
       - tflint-analysis
       - terraform-validate
-    if: ${{ !cancelled() && contains(vars.RUN_CHECKOV_ANALYSIS, 'true') && needs.tflint-analysis.result != 'failure' && needs.terraform-validate.result != 'failure' }}
+    if: ${{ !cancelled() && needs.setup.result == 'success' && contains(vars[format('RUN_CHECKOV_ANALYSIS{0}', needs.setup.outputs.variable-suffix)], 'true') && needs.tflint-analysis.result != 'failure' && needs.terraform-validate.result != 'failure' }}
     uses: ./.github/workflows/run-scanner.yml
     with:
       tool-name: Checkov
       work-dirs: ${{ needs.setup.outputs.work-dirs }}
       scanner-command: 'checkov -d "$dir" --config-file "$GITHUB_WORKSPACE/.checkov.yaml" --quiet --framework terraform --download-external-modules false'
       source-sha: ${{ needs.setup.outputs.source-sha }}
+      variable-suffix: ${{ needs.setup.outputs.variable-suffix }}
       cache-key: ${{ needs.setup.outputs.cache-key }}
     secrets:
-      job-token: ${{ secrets.JOB_TOKEN }}
+      job-token: ${{ secrets[format('JOB_TOKEN{0}', needs.setup.outputs.variable-suffix)] }}
   tfsec-analysis:
     name: TFsec Analysis
     needs:
@@ -264,16 +306,17 @@ jobs:
       - tflint-analysis
       - terraform-validate
       - checkov-analysis
-    if: ${{ !cancelled() && contains(vars.RUN_TFSEC_ANALYSIS, 'true') && needs.tflint-analysis.result != 'failure' && needs.terraform-validate.result != 'failure' && needs.checkov-analysis.result != 'failure' }}
+    if: ${{ !cancelled() && needs.setup.result == 'success' && contains(vars[format('RUN_TFSEC_ANALYSIS{0}', needs.setup.outputs.variable-suffix)], 'true') && needs.tflint-analysis.result != 'failure' && needs.terraform-validate.result != 'failure' && needs.checkov-analysis.result != 'failure' }}
     uses: ./.github/workflows/run-scanner.yml
     with:
       tool-name: TFSec
       work-dirs: ${{ needs.setup.outputs.work-dirs }}
       scanner-command: 'tfsec "$dir" --no-module-downloads'
       source-sha: ${{ needs.setup.outputs.source-sha }}
+      variable-suffix: ${{ needs.setup.outputs.variable-suffix }}
       cache-key: ${{ needs.setup.outputs.cache-key }}
     secrets:
-      job-token: ${{ secrets.JOB_TOKEN }}
+      job-token: ${{ secrets[format('JOB_TOKEN{0}', needs.setup.outputs.variable-suffix)] }}
   trivy-analysis:
     name: Trivy Analysis
     needs:
@@ -283,17 +326,18 @@ jobs:
       - terraform-validate
       - checkov-analysis
       - tfsec-analysis
-    if: ${{ !cancelled() && contains(vars.RUN_TRIVY_ANALYSIS, 'true') && needs.tflint-analysis.result != 'failure' && needs.terraform-validate.result != 'failure' && needs.checkov-analysis.result != 'failure' && needs.tfsec-analysis.result != 'failure' }}
+    if: ${{ !cancelled() && needs.setup.result == 'success' && contains(vars[format('RUN_TRIVY_ANALYSIS{0}', needs.setup.outputs.variable-suffix)], 'true') && needs.tflint-analysis.result != 'failure' && needs.terraform-validate.result != 'failure' && needs.checkov-analysis.result != 'failure' && needs.tfsec-analysis.result != 'failure' }}
     uses: ./.github/workflows/run-scanner.yml
     with:
       tool-name: Trivy
       work-dirs: ${{ needs.setup.outputs.work-dirs }}
       scanner-command: 'trivy config "$dir" --exit-code 1 --severity HIGH,CRITICAL --format table'
       source-sha: ${{ needs.setup.outputs.source-sha }}
+      variable-suffix: ${{ needs.setup.outputs.variable-suffix }}
       cache-key: ${{ needs.setup.outputs.cache-key }}
       trivy-version: ${{ needs.setup.outputs.trivy-version }}
     secrets:
-      job-token: ${{ secrets.JOB_TOKEN }}
+      job-token: ${{ secrets[format('JOB_TOKEN{0}', needs.setup.outputs.variable-suffix)] }}
   terraform-plan:
     name: Terraform Plan
     needs:
@@ -304,33 +348,35 @@ jobs:
       - checkov-analysis
       - tfsec-analysis
       - trivy-analysis
-    if: ${{ !cancelled() && needs.setup.result == 'success' && contains(vars.RUN_TERRAFORM_PLAN, 'true') && needs.tflint-analysis.result != 'failure' && needs.terraform-validate.result != 'failure' && needs.checkov-analysis.result != 'failure' && needs.tfsec-analysis.result != 'failure' && needs.trivy-analysis.result != 'failure' }}
+    if: ${{ !cancelled() && needs.setup.result == 'success' && contains(vars[format('RUN_TERRAFORM_PLAN{0}', needs.setup.outputs.variable-suffix)], 'true') && needs.tflint-analysis.result != 'failure' && needs.terraform-validate.result != 'failure' && needs.checkov-analysis.result != 'failure' && needs.tfsec-analysis.result != 'failure' && needs.trivy-analysis.result != 'failure' }}
     uses: ./.github/workflows/run-terraform.yml
     with:
       terraform-command: plan
       work-dirs: ${{ needs.setup.outputs.work-dirs }}
       source-sha: ${{ needs.setup.outputs.source-sha }}
+      variable-suffix: ${{ needs.setup.outputs.variable-suffix }}
       terraform-version: ${{ needs.setup.outputs.terraform-version }}
       use-backend: true
       first-dir-only: true
       post-comment: true
     secrets:
-      job-token: ${{ secrets.JOB_TOKEN }}
+      job-token: ${{ secrets[format('JOB_TOKEN{0}', needs.setup.outputs.variable-suffix)] }}
   terraform-apply:
     name: Terraform Apply
     needs:
       - setup
       - terraform-plan
-    if: ${{ !cancelled() && contains(vars.RUN_TERRAFORM_APPLY, 'true') && needs.terraform-plan.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.setup.result == 'success' && contains(vars[format('RUN_TERRAFORM_APPLY{0}', needs.setup.outputs.variable-suffix)], 'true') && needs.terraform-plan.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/run-terraform.yml
     with:
       terraform-command: apply
       work-dirs: ${{ needs.setup.outputs.work-dirs }}
       source-sha: ${{ needs.setup.outputs.source-sha }}
+      variable-suffix: ${{ needs.setup.outputs.variable-suffix }}
       terraform-version: ${{ needs.setup.outputs.terraform-version }}
       use-backend: true
       first-dir-only: true
       post-comment: false
       deploy-environment: terraform-apply
     secrets:
-      job-token: ${{ secrets.JOB_TOKEN }}
+      job-token: ${{ secrets[format('JOB_TOKEN{0}', needs.setup.outputs.variable-suffix)] }}

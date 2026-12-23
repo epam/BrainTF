@@ -54,6 +54,10 @@ Use the region where the installation already runs. Changing `region` later does
 2. Run `terraform init` command in [terraform/main_module/](terraform/main_module) directory.
 3. Run `terraform plan/apply` commands in [terraform/main_module/](terraform/main_module) directory.
 
+## Several instances in one repository (optional)
+
+One repository can hold more than one BrainTF instance, for example a second instance that serves the pull requests into a staging branch. The inputs, the naming and the rule that selects the instance for a pull request are described in [Several BrainTF instances in one repository](./multiple_instances.md). A regular installation needs none of this.
+
 ## GitHub Environment Setup for Terraform Apply
 
 The `terraform-apply` stage uses a GitHub Environment with manual approval (protection rules) to prevent unintended infrastructure changes. Before running the pipeline, the environment **must** be created and configured.
@@ -105,7 +109,7 @@ terraform-apply:
   needs:
     - setup
     - terraform-plan
-  if: ${{ !cancelled() && contains(vars.RUN_TERRAFORM_APPLY, 'true') && needs.terraform-plan.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  if: ${{ !cancelled() && needs.setup.result == 'success' && contains(vars[format('RUN_TERRAFORM_APPLY{0}', needs.setup.outputs.variable-suffix)], 'true') && needs.terraform-plan.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
   environment:
     name: terraform-apply
 ```
@@ -113,7 +117,7 @@ terraform-apply:
 
 1. All previous stages (terraform-plan, security checks, etc.) must have completed successfully.
 2. The trigger event must be a push to the main branch (typically after a PR merge).
-3. The repository variable RUN_TERRAFORM_APPLY must be set to true.
+3. The repository variable RUN_TERRAFORM_APPLY must be set to true. The `format(...)` call in the condition adds the variable suffix of the selected instance; for a regular installation the suffix is empty (see [Several BrainTF instances in one repository](./multiple_instances.md)).
 4. GitHub will pause the workflow and send a notification to the configured reviewers.
 5. A reviewer must navigate to the Actions tab, review the pending deployment, and click Approve and deploy.
 6. Only after approval will the terraform-apply job execute terraform apply -auto-approve.

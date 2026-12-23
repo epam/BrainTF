@@ -261,6 +261,25 @@ managed_state_key    = "my-project/terraform.tfstate"    # Folder "my-project/" 
 
 ---
 
+### Access of the pipeline role
+
+The role that the pipeline assumes (`{vcs_repo_name}-oidc-{vcs_provider}-{region}-role`; an additional instance has `-{instance_id}` after the repository name) can reach the managed workload state and nothing else in the state bucket:
+
+| Level | Actions | Resource |
+|-------|---------|----------|
+| Bucket | `s3:ListBucket`, `s3:GetBucketVersioning`, `s3:GetBucketLocation` | The whole bucket (`terraform init` lists it). |
+| Objects | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:GetObjectVersion` | Only the directory of `managed_state_key`, for example `pipeline/*`: the state file and its lock file. |
+
+The directory of `managed_state_key` becomes part of an IAM policy as it is written. Do not use `*`, `?` or `${` in it: IAM reads them as wildcards and policy variables, and the role would reach more than its own directory.
+
+The role cannot read or write other objects of the bucket, such as the `main_module` state (`main-module/terraform.tfstate`). This includes the state of Terraform workspaces other than `default`: the S3 backend stores it under `env:/<workspace>/`, outside the directory of `managed_state_key`. The pipeline itself uses only the `default` workspace.
+
+**Upgrading an existing installation.** Earlier versions gave the role object access to the whole bucket. The next `terraform apply` in `terraform/main_module` narrows the policy in place. If the code under `WORK_DIRS` reads other objects of the same bucket through the pipeline role (for example a `terraform_remote_state` data source that points to another key), move those objects into the directory of `managed_state_key` or grant the access with a policy of your own.
+
+When several instances share one repository, every instance gets its own directory: the instance ID is appended to the directory of `managed_state_key`, so the instance `staging` uses `pipeline-staging/terraform.tfstate`. See [Several BrainTF instances in one repository](./multiple_instances.md#terraform-state).
+
+---
+
 ### How the prefix (folder) is created
 
 In both scenarios, the `main_module` creates an empty S3 object acting as the folder prefix. The key is derived from `managed_state_key` via `dirname()`:

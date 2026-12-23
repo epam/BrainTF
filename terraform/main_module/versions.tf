@@ -24,12 +24,17 @@ provider "aws" {
   region = var.region
 
   default_tags {
-    tags = {
-      Project     = var.vcs_repo_name
-      Environment = var.environment
-      Team        = var.team
-      DeployedBy  = var.deployed_by
-      OwnerEmail  = var.owner_mail
-    }
+    # An additional instance (instance_id set) also gets the Instance tag; the tags of the
+    # primary instance stay as they are.
+    tags = merge(
+      {
+        Project     = var.vcs_repo_name
+        Environment = var.environment
+        Team        = var.team
+        DeployedBy  = var.deployed_by
+        OwnerEmail  = var.owner_mail
+      },
+      local.instance_tags
+    )
   }
 }

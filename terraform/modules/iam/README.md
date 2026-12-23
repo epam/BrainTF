@@ -47,4 +47,5 @@ No modules.
 | Name | Description |
 | ---- | ----------- |
 | <a name="output_lambda_exec_role_arn"></a> [lambda\_exec\_role\_arn](#output\_lambda\_exec\_role\_arn) | ARN of the Lambda execution role |
+| <a name="output_lambda_exec_role_name"></a> [lambda\_exec\_role\_name](#output\_lambda\_exec\_role\_name) | Name of the IAM role of the Lambda functions |
 <!-- END_TF_DOCS -->

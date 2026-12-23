@@ -29,3 +29,9 @@ oidc_provider            = "<my_oidc_provider>"                       # Audience
 artifacts_bucket_prefix  = "ai-handler-artifacts-bucket"              # Prefix for the name of the artifacts S3 bucket
 private_subnet_ids       = ["<subnet_a>", "<subnet_b>", "<subnet_c>"] # List of private subnet IDs for Lambda functions
 security_groups          = ["<sg_a>"]                                 # List of security groups with inbound rules for 80 and 443 ports for Lambda functions
+
+# Several instances in one repository (optional). See docs/multiple_instances.md
+instance_id        = ""   # Leave empty for a regular installation. Set an ID (for example "staging") to deploy an additional instance into the same repository (GitHub only).
+instance_scope     = ""   # Required with instance_id: "base:<branch>" (pull requests into the branch) or "head:<branch>" (pull requests from the branch). Never main.
+oidc_provider_arn  = ""   # ARN of an existing IAM OIDC provider to reuse. Leave empty to create the provider. Required with instance_id. Never set it for an instance that created the provider itself: Terraform would delete the provider.
+vcs_webhook_create = true # Create the repository webhook for comments. Set to false when another instance or your own dispatcher receives the comments.

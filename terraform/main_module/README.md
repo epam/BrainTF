@@ -53,12 +53,15 @@
 | <a name="input_artifacts_retention_days"></a> [artifacts\_retention\_days](#input\_artifacts\_retention\_days) | Number of days after which corrected files (S3 artifacts/ prefix) are deleted by the S3 lifecycle rule. Must be between 1 and 30. | `number` | `3` | no |
 | <a name="input_deployed_by"></a> [deployed\_by](#input\_deployed\_by) | The deployment method | `string` | n/a | yes |
 | <a name="input_environment"></a> [environment](#input\_environment) | The Project environment | `string` | n/a | yes |
+| <a name="input_instance_id"></a> [instance\_id](#input\_instance\_id) | Identifier of an additional BrainTF instance that shares the repository and the AWS account with other instances. Leave empty (default) for the primary instance, which is a regular single installation. When set, the ID becomes part of every resource name and of every pipeline variable name, and instance\_scope and oidc\_provider\_arn are required. GitHub only. See docs/multiple\_instances.md. | `string` | `""` | no |
+| <a name="input_instance_scope"></a> [instance\_scope](#input\_instance\_scope) | The pull requests an additional instance serves: "base:<branch>" for pull requests into the branch, or "head:<branch>" for pull requests from the branch. Required when instance\_id is set and must be empty otherwise. The branch must not be main, which always belongs to the primary instance. See docs/multiple\_instances.md. | `string` | `""` | no |
 | <a name="input_job_token"></a> [job\_token](#input\_job\_token) | Git Notes token used for GitLab integration | `string` | n/a | yes |
 | <a name="input_llm_model"></a> [llm\_model](#input\_llm\_model) | The name or identifier of the LLM (Large Language Model) to be used | `string` | n/a | yes |
 | <a name="input_log_level"></a> [log\_level](#input\_log\_level) | The logging level for AWS Lambda functions. Possible values: DEBUG, INFO, WARNING, ERROR, CRITICAL. | `string` | `"INFO"` | no |
 | <a name="input_managed_state_bucket"></a> [managed\_state\_bucket](#input\_managed\_state\_bucket) | Name of an existing S3 bucket to store Terraform state for the code under WORK\_DIRS (the workload managed by this pipeline). If empty, the bootstrap platform state bucket will be used with a separate prefix directory. | `string` | `""` | no |
 | <a name="input_managed_state_key"></a> [managed\_state\_key](#input\_managed\_state\_key) | S3 key (path) for the Terraform state file used by the managed workload (code under WORK\_DIRS). Must include a directory prefix, e.g. 'pipeline/terraform.tfstate'. | `string` | `"pipeline/terraform.tfstate"` | no |
 | <a name="input_oidc_provider"></a> [oidc\_provider](#input\_oidc\_provider) | OIDC identity provider domain (issuer). Used to construct IAM trust policy condition keys (e.g. <provider>:aud, <provider>:sub) and the OIDC provider URL. Use 'token.actions.githubusercontent.com' for GitHub or 'gitlab.com' for GitLab. | `string` | n/a | yes |
+| <a name="input_oidc_provider_arn"></a> [oidc\_provider\_arn](#input\_oidc\_provider\_arn) | ARN of an existing IAM OIDC identity provider for the issuer set in oidc\_provider. Leave empty (default) to create the provider. An AWS account can hold only one provider per issuer: set this input for every additional instance (the value is the oidc\_provider\_arn output of the primary instance) and when the account already had the provider before BrainTF was installed. Do not set it for an instance that created the provider itself: Terraform would then delete the provider. | `string` | `""` | no |
 | <a name="input_owner_mail"></a> [owner\_mail](#input\_owner\_mail) | The owner e-mail | `string` | n/a | yes |
 | <a name="input_platform_state_bucket"></a> [platform\_state\_bucket](#input\_platform\_state\_bucket) | Name of the bootstrap (platform) state S3 bucket. Bootstrap writes it to terraform.auto.tfvars on apply; set it by hand only if bootstrap cannot be applied on this machine (value: terraform output state\_bucket\_name in terraform/bootstrap). | `string` | n/a | yes |
 | <a name="input_private_subnet_ids"></a> [private\_subnet\_ids](#input\_private\_subnet\_ids) | VPC Private Subnet IDs | `list(string)` | n/a | yes |
@@ -78,8 +81,22 @@
 | <a name="input_vcs_provider"></a> [vcs\_provider](#input\_vcs\_provider) | The VCS provider used for deployment (e.g., github, gitlab) | `string` | n/a | yes |
 | <a name="input_vcs_repo_name"></a> [vcs\_repo\_name](#input\_vcs\_repo\_name) | The Project name | `string` | n/a | yes |
 | <a name="input_vcs_token"></a> [vcs\_token](#input\_vcs\_token) | The VCS token | `string` | `""` | no |
+| <a name="input_vcs_webhook_create"></a> [vcs\_webhook\_create](#input\_vcs\_webhook\_create) | Whether to create the repository webhook that sends pull request (merge request) comments to the comment Lambda. Set it to false when the comments reach the Lambda in another way, for example when several instances share one repository and only one webhook may answer. Has no effect when ai\_handler\_create is false. | `bool` | `true` | no |
 
 ## Outputs
 
-No outputs.
+| Name | Description |
+| ---- | ----------- |
+| <a name="output_artifacts_bucket_name"></a> [artifacts\_bucket\_name](#output\_artifacts\_bucket\_name) | Name of the S3 bucket for logs and corrected files. Null when ai\_handler\_create is false |
+| <a name="output_comment_lambda_function_name"></a> [comment\_lambda\_function\_name](#output\_comment\_lambda\_function\_name) | Name of the Lambda function that processes pull request (merge request) comments. Null when ai\_handler\_create is false |
+| <a name="output_comment_lambda_function_url"></a> [comment\_lambda\_function\_url](#output\_comment\_lambda\_function\_url) | Function URL of the comment Lambda, the target of the repository webhook. Null when ai\_handler\_create is false |
+| <a name="output_dynamodb_table_name"></a> [dynamodb\_table\_name](#output\_dynamodb\_table\_name) | Name of the DynamoDB table with the chat history. Null when ai\_handler\_create is false |
+| <a name="output_instance_id"></a> [instance\_id](#output\_instance\_id) | Identifier of this BrainTF instance. Empty for the primary instance |
+| <a name="output_instance_name"></a> [instance\_name](#output\_instance\_name) | Name used in the resource names of this instance: vcs\_repo\_name for the primary instance, <vcs\_repo\_name>-<instance\_id> for an additional instance |
+| <a name="output_lambda_exec_role_arn"></a> [lambda\_exec\_role\_arn](#output\_lambda\_exec\_role\_arn) | ARN of the execution role of the Lambda functions. Null when ai\_handler\_create is false |
+| <a name="output_oidc_provider_arn"></a> [oidc\_provider\_arn](#output\_oidc\_provider\_arn) | ARN of the IAM OIDC provider trusted by the pipeline role. Pass it as oidc\_provider\_arn to additional instances. Null when ai\_handler\_create is false |
+| <a name="output_oidc_role_arn"></a> [oidc\_role\_arn](#output\_oidc\_role\_arn) | ARN of the IAM role assumed by the pipeline. Null when ai\_handler\_create is false |
+| <a name="output_pipeline_variable_suffix"></a> [pipeline\_variable\_suffix](#output\_pipeline\_variable\_suffix) | Suffix of the pipeline variable and secret names of this instance. Empty for the primary instance |
+| <a name="output_ssm_parameter_prefix"></a> [ssm\_parameter\_prefix](#output\_ssm\_parameter\_prefix) | Path prefix of the SSM parameters of this instance (webhook\_secret, ai\_token, vcs\_token). Null when ai\_handler\_create is false |
+| <a name="output_tf_errors_lambda_function_name"></a> [tf\_errors\_lambda\_function\_name](#output\_tf\_errors\_lambda\_function\_name) | Name of the Lambda function that handles Terraform errors. Null when ai\_handler\_create is false |
 <!-- END_TF_DOCS -->

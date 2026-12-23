@@ -10,7 +10,7 @@ resource "gitlab_project_variable" "project_variables" {
 }
 
 resource "gitlab_project_hook" "webhook" {
-  count                   = var.ai_handler_create ? 1 : 0
+  count                   = var.ai_handler_create && var.webhook_create ? 1 : 0
   name                    = "Webhook for AI Handler"
   project                 = var.vcs_project_path
   url                     = var.function_url

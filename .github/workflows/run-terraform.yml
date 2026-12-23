@@ -40,6 +40,11 @@ on:
         required: false
         type: boolean
         default: false
+      variable-suffix:
+        description: "Suffix of the repository variable names to read: empty for a regular installation, __<KEY> for an additional instance (needs.setup.outputs.variable-suffix in the caller)"
+        required: false
+        type: string
+        default: ""
       work-dirs:
         description: "Comma-separated list of directories (same format as WORK_DIRS env var)"
         required: true
@@ -69,10 +74,10 @@ jobs:
           - name: Assume AWS role
             uses: aws-actions/configure-aws-credentials@v6
             with:
-              role-to-assume: ${{ vars.OIDC_ROLE_ARN }}
-              audience: ${{ vars.OIDC_AUDIENCE }}
-              role-session-name: VCSRunner-role-${{ github.event.repository.name }}-${{ vars.AWS_REGION }}
-              aws-region: ${{ vars.AWS_REGION }}
+              role-to-assume: ${{ vars[format('OIDC_ROLE_ARN{0}', inputs.variable-suffix)] }}
+              audience: ${{ vars[format('OIDC_AUDIENCE{0}', inputs.variable-suffix)] }}
+              role-session-name: VCSRunner-role-${{ github.event.repository.name }}-${{ vars[format('AWS_REGION{0}', inputs.variable-suffix)] }}
+              aws-region: ${{ vars[format('AWS_REGION{0}', inputs.variable-suffix)] }}
 
       - name: Terraform init & ${{ inputs.terraform-command }}
         shell: bash
@@ -84,13 +89,15 @@ jobs:
           FIRST_DIR_ONLY: ${{ inputs.first-dir-only }}
           USE_BACKEND: ${{ inputs.use-backend }}
           POST_COMMENT: ${{ inputs.post-comment }}
-          AWS_S3_BUCKET: ${{ vars.ARTIFACTS_BUCKET }}
+          AWS_S3_BUCKET: ${{ vars[format('ARTIFACTS_BUCKET{0}', inputs.variable-suffix)] }}
           VCS_API_ENDPOINT: ${{ github.api_url }}
-          OIDC_ROLE_ARN: ${{ vars.OIDC_ROLE_ARN }}
+          OIDC_ROLE_ARN: ${{ vars[format('OIDC_ROLE_ARN{0}', inputs.variable-suffix)] }}
           JOB_TOKEN: ${{ secrets.job-token }}
-          VCS_PROVIDER: ${{ vars.VCS_PROVIDER }}
-          AI_HANDLER_CREATE: ${{ vars.AI_HANDLER_CREATE }}
-          TERRAFORM_BACKEND_PARAMS: ${{ vars.TERRAFORM_BACKEND_PARAMS }}
+          VCS_PROVIDER: ${{ vars[format('VCS_PROVIDER{0}', inputs.variable-suffix)] }}
+          BRAINTF_VARIABLE_SUFFIX: ${{ inputs.variable-suffix }} # read by scripts/upload_and_comment.sh
+          BRAINTF_REPOSITORY_VARIABLES: ${{ contains(toJSON(vars), 'BRAINTF_SCOPE__') && toJSON(vars) || '{}' }} # read by scripts/upload_and_comment.sh
+          AI_HANDLER_CREATE: ${{ vars[format('AI_HANDLER_CREATE{0}', inputs.variable-suffix)] }}
+          TERRAFORM_BACKEND_PARAMS: ${{ vars[format('TERRAFORM_BACKEND_PARAMS{0}', inputs.variable-suffix)] }}
           GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # AI handler's tool-name matching (utilities/ai/prompt.py) still expects the

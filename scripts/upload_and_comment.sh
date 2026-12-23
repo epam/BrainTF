@@ -69,15 +69,56 @@ elif [ "$VCS_PROVIDER" = "github" ]; then
   AUTH_HEADER="Authorization: Bearer $JOB_TOKEN"
   COMMIT_AUTHOR="${GITHUB_ACTOR:-}"
 
+  # One repository can hold several BrainTF instances (docs/multiple_instances.md). The workflows
+  # pass two values on: BRAINTF_VARIABLE_SUFFIX, the variable suffix of the instance of this run
+  # (empty for the primary instance), and BRAINTF_REPOSITORY_VARIABLES, the repository variables
+  # as JSON when the text BRAINTF_SCOPE__ occurs in them and "{}" otherwise. A regular
+  # installation has no scope markers and no suffix, and nothing below changes for it. Anything
+  # else than one set of variables without markers is treated as a repository with additional
+  # instances.
+  SCOPE_MARKERS="false"
+  if [ -n "${BRAINTF_REPOSITORY_VARIABLES:-}" ] && [ "$BRAINTF_REPOSITORY_VARIABLES" != "{}" ] \
+    && ! printf '%s' "$BRAINTF_REPOSITORY_VARIABLES" \
+      | jq -e -s 'length == 1 and (.[0] | type == "object" and (keys | any(startswith("BRAINTF_SCOPE__")) | not))' >/dev/null 2>&1; then
+    SCOPE_MARKERS="true"
+  fi
+  # A run of an additional instance comes from a repository with scope markers, also when the
+  # variables show none any more, for example in a job that is run again after the marker of the
+  # instance was removed. Its pull request is checked like every other one.
+  if [ -n "${BRAINTF_VARIABLE_SUFFIX:-}" ]; then
+    SCOPE_MARKERS="true"
+  fi
+
+  # An additional instance reports only on the pull requests that it serves, and those runs know
+  # their pull request. A run without one, for example a manual run on the branch of the
+  # instance, would find a pull request through the commit, and that pull request can belong to
+  # another instance. Such a run publishes nothing.
+  if [ -z "$MR_OR_PR_NUMBER" ] && [ -n "${BRAINTF_VARIABLE_SUFFIX:-}" ]; then
+    echo -e "\033[33mThis run has no pull request and uses an additional BrainTF instance. Skipping log upload and comment publication.\033[0m"
+    exit 0
+  fi
+
   # Resolve PR number from commit SHA when PR context is absent (post-merge push pipeline).
   # Only PRs of this repository count: in a fork the lookup also returns upstream PRs (e.g. after Sync fork).
   if [ -z "$MR_OR_PR_NUMBER" ] && [ -n "$COMMIT_SHA" ]; then
+    # In a repository with additional BrainTF instances a pull request that was merged into
+    # another branch belongs to the instance of that branch. Only a pull request that was merged
+    # into the branch of this run counts then. In a regular installation the lookup is as before.
+    MERGED_INTO_BRANCH=""
+    if [ "$SCOPE_MARKERS" = "true" ]; then
+      MERGED_INTO_BRANCH="${GITHUB_REF_NAME:-}"
+      if [ -z "$MERGED_INTO_BRANCH" ]; then
+        echo -e "\033[33mThe branch of this run is unknown, so its pull request cannot be found. Skipping log upload and comment publication.\033[0m"
+        exit 0
+      fi
+    fi
+
     echo -e "\033[34mNo PR number in context. Resolving PR from commit ${COMMIT_SHA}...\033[0m"
     PR_LOOKUP_URL="${VCS_API_ENDPOINT}/repos/${BASE_REPO_NAME}/commits/${COMMIT_SHA}/pulls"
     PR_LOOKUP_RESPONSE=$(curl -L -s -H "Accept: application/vnd.github+json" -H "$AUTH_HEADER" "$PR_LOOKUP_URL" || true)
     MR_OR_PR_NUMBER=$(printf '%s' "$PR_LOOKUP_RESPONSE" \
-      | jq -r --arg repo "$BASE_REPO_NAME" \
-        '[.[] | select(.merged_at != null and .base.repo.full_name == $repo)] | sort_by(.merged_at) | last | .number // empty' 2>/dev/null || true)
+      | jq -r --arg repo "$BASE_REPO_NAME" --arg branch "$MERGED_INTO_BRANCH" \
+        '[.[] | select(.merged_at != null and .base.repo.full_name == $repo and ($branch == "" or .base.ref == $branch))] | sort_by(.merged_at) | last | .number // empty' 2>/dev/null || true)
     if ! printf '%s' "$PR_LOOKUP_RESPONSE" | jq -e 'type == "array"' >/dev/null 2>&1; then
       echo -e "\033[33mWarning: unexpected GitHub API response while looking up the PR by commit. Check the token permissions (pull requests: read).\033[0m"
     fi
@@ -109,6 +150,40 @@ elif [ "$VCS_PROVIDER" = "github" ]; then
   if [ "$PR_STATE" = "closed" ]; then
     echo -e "\033[33mPR ${MR_OR_PR_NUMBER} is closed without merge. Skipping comment publication.\033[0m"
     exit 0
+  fi
+
+  # In a repository with additional BrainTF instances a run reports only on a pull request of its
+  # own instance: the rule of scripts/resolve_instance.sh, applied to the base and head branch
+  # that the pull request has now, must select the instance of this run. It does not when the
+  # base branch was changed after the run started, or when a run without a pull request found
+  # one that another instance serves. When the owner cannot be determined, nothing is published;
+  # that includes a rule that ends with an error.
+  if [ "$SCOPE_MARKERS" = "true" ]; then
+    PR_BASE_REF=$(printf '%s' "$PR_STATE_RESPONSE" | jq -r '.base.ref // empty' 2>/dev/null || true)
+    PR_HEAD_REF=$(printf '%s' "$PR_STATE_RESPONSE" | jq -r '.head.ref // empty' 2>/dev/null || true)
+    PR_HEAD_REPOSITORY=$(printf '%s' "$PR_STATE_RESPONSE" | jq -r '.head.repo.full_name // empty' 2>/dev/null || true)
+    PR_OWNER=""
+    if [ -n "$PR_BASE_REF" ] && [ -n "$PR_HEAD_REF" ]; then
+      PR_OWNER=$(EVENT_NAME="pull_request" HEAD_REF="$PR_HEAD_REF" BASE_REF="$PR_BASE_REF" \
+        HEAD_REPOSITORY="$PR_HEAD_REPOSITORY" GITHUB_REPOSITORY="$BASE_REPO_NAME" \
+        REPOSITORY_VARIABLES="$BRAINTF_REPOSITORY_VARIABLES" GITHUB_OUTPUT=/dev/stdout \
+        bash "$(dirname "${BASH_SOURCE[0]}")/resolve_instance.sh" 2>/dev/null) || PR_OWNER=""
+    fi
+    PR_OWNER_INSTANCE=$(printf '%s\n' "$PR_OWNER" | sed -n 's/^instance=//p')
+    PR_OWNER_SUFFIX=$(printf '%s\n' "$PR_OWNER" | sed -n 's/^variable_suffix=//p')
+    if [ -n "${BRAINTF_VARIABLE_SUFFIX:-}" ]; then
+      OWN_INSTANCE="additional"
+    else
+      OWN_INSTANCE="primary"
+    fi
+    if [ -z "$PR_OWNER_INSTANCE" ]; then
+      echo -e "\033[33mThe BrainTF instance that serves PR ${MR_OR_PR_NUMBER} cannot be determined. Check the scope markers of the repository. Skipping log upload and comment publication.\033[0m"
+      exit 0
+    fi
+    if [ "$PR_OWNER_INSTANCE" != "$OWN_INSTANCE" ] || [ "$PR_OWNER_SUFFIX" != "${BRAINTF_VARIABLE_SUFFIX:-}" ]; then
+      echo -e "\033[33mPR ${MR_OR_PR_NUMBER} is not served by the BrainTF instance of this run. Skipping log upload and comment publication.\033[0m"
+      exit 0
+    fi
   fi
 
   COMMENTS_URL="${VCS_API_ENDPOINT}/repos/${BASE_REPO_NAME}/issues/${MR_OR_PR_NUMBER}/comments"
